@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Show OpenRouter API usage/credits."""
+import json, os, pathlib, sys, urllib.request
+
+key = os.environ.get("OPENROUTER_API_KEY")
+if not key:
+    env_path = pathlib.Path.home() / ".env"
+    try:
+        for line in env_path.read_text().splitlines():
+            if not line or line.startswith("#"):
+                continue
+            k, _, v = line.partition("=")
+            if k == "OPENROUTER_API_KEY":
+                key = v
+                break
+    except FileNotFoundError:
+        print(f"ERROR: {env_path} not found")
+        sys.exit(1)
+
+if not key:
+    print("ERROR: OPENROUTER_API_KEY not set")
+    sys.exit(1)
+
+auth = "Bearer " + key
+req = urllib.request.Request(
+    "https://openrouter.ai/api/v1/key",
+    headers={"Authorization": auth},
+)
+try:
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read())["data"]
+except Exception as e:
+    print(f"ERROR: request failed — {e}")
+    sys.exit(1)
+
+limit   = data.get("limit")
+usage   = data.get("usage", 0)
+label   = data.get("label", "unknown")
+free    = "yes" if data.get("is_free_tier") else "no"
+expires = data.get("expires_at") or "never"
+
+print(f"Key:        {label}")
+print(f"Free tier:  {free}")
+print(f"Expires:    {expires}")
+print(f"Usage:      ${usage:.2f}")
+if limit:
+    pct = (usage / limit) * 100
+    print(f"Limit:      ${limit:.2f}  ({pct:.1f}%)")
+else:
+    print("Limit:      none (pay-as-you-go)")
